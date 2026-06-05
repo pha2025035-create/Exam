@@ -1,0 +1,24 @@
+name: Monitor Exam Results
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check for changes
+        run: |
+          node -e "
+          const https = require('https');
+          const BOT = process.env.TG_TOKEN;
+          const CHAT = process.env.TG_CHAT;
+          const KNOWN = 'https://mcoeibd.najah.iq/exam-result/student';
+          function get(url){return new Promise((ok,err)=>{const r=https.get(url,{headers:{'User-Agent':'Mozilla/5.0 Chrome/125'}},res=>{let d='';res.on('data',c=>d+=c);res.on('end',()=>ok(d))});r.on('error',err);r.setTimeout(15000,()=>{r.destroy();err(new Error('timeout'))})});}
+          function tg(msg){return new Promise((ok,err)=>{const b=JSON.stringify({chat_id:CHAT,text:msg,parse_mode:'HTML'});const r=https.request({hostname:'api.telegram.org',path:'/bot'+BOT+'/sendMessage',method:'POST',headers:{'Content-Type':'application/json','Content-Length':Buffer.byteLength(b)}},res=>{let d='';res.on('data',c=>d+=c);res.on('end',()=>ok(d))});r.on('error',err);r.write(b);r.end()});}
+          async function main(){try{const html=await get('https://6th-grade-result.najah.iq/sign-in');const m=html.match(/src=\"\/assets\/(index-[^\"]+\.js)\"/);if(!m){console.log('No JS found');return;}const js=await get('https://6th-grade-result.najah.iq/assets/'+m[1]);const bm=js.match(/baseURL:\"([^\"]+)\"/);const ep=(bm?bm[1]:'https://mcoeibd.najah.iq')+'/exam-result/student';if(ep!==KNOWN){await tg('⚠️ <b>تغيير!</b>\nقديم: <code>'+KNOWN+'</code>\nجديد: <code>'+ep+'</code>\nJS: <code>'+m[1]+'</code>');console.log('CHANGED:',ep);}else{console.log('OK - No change:',ep);}}catch(e){console.error(e.message);await tg('❌ خطأ: '+e.message).catch(()=>{});}}
+          main();
+          "
+        env:
+          TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
